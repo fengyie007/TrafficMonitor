@@ -95,6 +95,7 @@ BEGIN_MESSAGE_MAP(CTrafficMonitorDlg, CDialog)
     ON_COMMAND(ID_SHOW_MAIN_WND, &CTrafficMonitorDlg::OnShowMainWnd)
     ON_COMMAND(ID_CHANGE_SKIN, &CTrafficMonitorDlg::OnChangeSkin)
     ON_REGISTERED_MESSAGE(m_WM_TASKBARCREATED, &CTrafficMonitorDlg::OnTaskBarCreated)
+    ON_WM_ACTIVATEAPP()
     ON_COMMAND(ID_TRAFFIC_HISTORY, &CTrafficMonitorDlg::OnTrafficHistory)
     ON_WM_MOUSEMOVE()
     ON_WM_LBUTTONDBLCLK()
@@ -244,23 +245,22 @@ void CTrafficMonitorDlg::SetTransparency(int transparency)
 
 void CTrafficMonitorDlg::SetAlwaysOnTop()
 {
-    //if (!m_is_foreground_fullscreen || (m_is_foreground_fullscreen && !theApp.m_main_wnd_data.hide_main_wnd_when_fullscreen))
-    //{
-    //  if (m_always_on_top)
-    //      SetWindowPos(&wndTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);         //设置置顶
-    //  else
-    //      SetWindowPos(&wndNoTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);       //取消置顶
-    //}
     if (theApp.m_cfg_data.m_hide_main_window)
-        return;
-    else if (theApp.m_main_wnd_data.hide_main_wnd_when_fullscreen && m_is_foreground_fullscreen)        //当设置有程序全屏时隐藏悬浮窗且有程序在全屏运行时，不执行置顶操作
         return;
 
     if (theApp.m_main_wnd_data.m_always_on_top)
-        SetWindowPos(&wndTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);         //设置置顶
+    {
+        // 检查窗口是否已经置顶，避免不必要的重复调用
+        DWORD exStyle = GetWindowLong(m_hWnd, GWL_EXSTYLE);
+        if (!(exStyle & WS_EX_TOPMOST))
+        {
+            SetWindowPos(&wndTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+        }
+    }
     else
-        SetWindowPos(&wndNoTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);       //取消置顶
-
+    {
+        SetWindowPos(&wndNoTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+    }
 }
 
 void CTrafficMonitorDlg::SetMousePenetrate()
@@ -1593,27 +1593,12 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
 
         if (theApp.m_main_wnd_data.m_always_on_top && !theApp.m_cfg_data.m_hide_main_window)
         {
-            //每隔1秒钟就判断一下前台窗口是否全屏
+            //每隔1秒钟就判断一下前台窗口是否全屏，但不隐藏窗口
             CRect rect;
             GetWindowRect(rect);
             HMONITOR h_current_monitor = ::MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
             m_is_foreground_fullscreen = CCommon::IsForegroundFullscreen(h_current_monitor);
-            if (theApp.m_main_wnd_data.hide_main_wnd_when_fullscreen)       //当设置了全屏时隐藏悬浮窗时
-            {
-                if (m_is_foreground_fullscreen || theApp.m_cfg_data.m_hide_main_window)
-                    ShowWindow(SW_HIDE);
-                else
-                    ShowWindow(SW_RESTORE);
-            }
-            else            //如果没有设置全屏时隐藏悬浮窗，则如果有程序进入全屏状态，则设置一次窗口置顶
-            {
-                static bool last_foreground_fullscreen;
-                if (!last_foreground_fullscreen && m_is_foreground_fullscreen)
-                {
-                    SetAlwaysOnTop();
-                }
-                last_foreground_fullscreen = m_is_foreground_fullscreen;
-            }
+            // 移除全屏时隐藏窗口的逻辑，只保留置顶设置
         }
 
         if (!m_menu_popuped)
@@ -1632,9 +1617,9 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
                 }
             }
 
-            if (m_timer_cnt % 300 == 299 && CBaseDialog::IsAllDialogClosed() && !theApp.m_cfg_data.m_hide_main_window && theApp.m_main_wnd_data.m_always_on_top)
+            if (m_timer_cnt % 5 == 4 && CBaseDialog::IsAllDialogClosed() && !theApp.m_cfg_data.m_hide_main_window && theApp.m_main_wnd_data.m_always_on_top)
             {
-                SetAlwaysOnTop();       //每5分钟执行一次设置窗口置顶
+                SetAlwaysOnTop();       //每5秒检查一次窗口置顶状态
             }
         }
         else
@@ -2527,6 +2512,10 @@ LRESULT CTrafficMonitorDlg::OnTaskBarCreated(WPARAM wParam, LPARAM lParam)
         if (theApp.m_general_data.show_notify_icon)
             ::Shell_NotifyIcon(NIM_ADD, &m_ntIcon);
     }
+    
+    // 任务栏重新创建后重新设置窗口置顶
+    SetAlwaysOnTop();
+    
     return LRESULT();
 }
 
@@ -3049,4 +3038,15 @@ void CTrafficMonitorDlg::OnColorizationColorChanged(DWORD dwColorizationColor, B
         theApp.SetThemeColor(theme_color);
     }
     CDialog::OnColorizationColorChanged(dwColorizationColor, bOpacity);
+}
+
+void CTrafficMonitorDlg::OnActivateApp(BOOL bActive, DWORD dwThreadID)
+{
+    CDialog::OnActivateApp(bActive, dwThreadID);
+    
+    // 当其他应用程序激活时，检查并重新设置置顶
+    if (!bActive && theApp.m_main_wnd_data.m_always_on_top && !theApp.m_cfg_data.m_hide_main_window)
+    {
+        SetAlwaysOnTop();
+    }
 }

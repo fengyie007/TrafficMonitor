@@ -272,4 +272,5 @@ public:
     afx_msg void OnPluginDetailTaksbar();
     afx_msg UINT OnPowerBroadcast(UINT nPowerEvent, LPARAM nEventData);
     afx_msg void OnColorizationColorChanged(DWORD dwColorizationColor, BOOL bOpacity);
+    afx_msg void OnActivateApp(BOOL bActive, DWORD dwThreadID);
 };
