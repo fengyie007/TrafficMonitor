@@ -1593,12 +1593,27 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
 
         if (theApp.m_main_wnd_data.m_always_on_top && !theApp.m_cfg_data.m_hide_main_window)
         {
-            //每隔1秒钟就判断一下前台窗口是否全屏，但不隐藏窗口
+            //每隔1秒钟就判断一下前台窗口是否全屏
             CRect rect;
             GetWindowRect(rect);
             HMONITOR h_current_monitor = ::MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
             m_is_foreground_fullscreen = CCommon::IsForegroundFullscreen(h_current_monitor);
-            // 移除全屏时隐藏窗口的逻辑，只保留置顶设置
+            if (theApp.m_main_wnd_data.hide_main_wnd_when_fullscreen)       //当设置了全屏时隐藏悬浮窗时
+            {
+                if (m_is_foreground_fullscreen || theApp.m_cfg_data.m_hide_main_window)
+                    ShowWindow(SW_HIDE);
+                else
+                    ShowWindow(SW_RESTORE);
+            }
+            else            //如果没有设置全屏时隐藏悬浮窗，则如果有程序进入全屏状态，则设置一次窗口置顶
+            {
+                static bool last_foreground_fullscreen;
+                if (!last_foreground_fullscreen && m_is_foreground_fullscreen)
+                {
+                    SetAlwaysOnTop();
+                }
+                last_foreground_fullscreen = m_is_foreground_fullscreen;
+            }
         }
 
         if (!m_menu_popuped)

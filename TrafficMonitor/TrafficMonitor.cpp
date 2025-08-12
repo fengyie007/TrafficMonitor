@@ -126,7 +126,7 @@ void CTrafficMonitorApp::LoadConfig()
     if (m_cfg_data.m_notify_icon_auto_adapt)
         AutoSelectNotifyIcon();
     m_main_wnd_data.swap_up_down = ini.GetBool(_T("config"), _T("swap_up_down"), false);
-    m_main_wnd_data.hide_main_wnd_when_fullscreen = ini.GetBool(_T("config"), _T("hide_main_wnd_when_fullscreen"), true);
+    m_main_wnd_data.hide_main_wnd_when_fullscreen = ini.GetBool(_T("config"), _T("hide_main_wnd_when_fullscreen"), false);
 
     //由于主窗口的文本颜色、字体、显示文本设置不再从配置文件读取，这些设置保存在每个皮肤的单独设置中，因此这里只将它们初始化为固定的值
     m_main_wnd_data.text_colors[TDI_UP] = RGB(255, 255, 255);
